@@ -44,3 +44,14 @@ def test_set_relations_blank_line_does_not_orphan_children():
 
     for call in adjust.call_args_list:
         assert call.args[0] is not None, "_adjust_relations called with parent=None"
+
+
+def test_interactive_set_empty_rrule_clears():
+    """'set rrule=' clears the RRULE, like every other 'set x='"""
+    from plann.interactive import command_edit
+    obj = Todo(data=todo.replace('END:VTODO', 'RRULE:FREQ=WEEKLY\nEND:VTODO'))
+    with patch.object(Todo, 'save'):
+        command_edit(obj, 'set rrule=', interactive=False)
+        assert 'RRULE' not in obj.icalendar_component
+        command_edit(obj, 'set rrule=FREQ=DAILY', interactive=False)
+    assert obj.icalendar_component['RRULE']['FREQ'] == ['DAILY']

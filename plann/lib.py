@@ -112,7 +112,8 @@ def _set_comma_list(obj, canonical, tokens):
     comp = _icalendar_component(obj)
     if canonical in comp:
         comp.pop(canonical)
-    comp.add(canonical, tokens)
+    if tokens:
+        comp.add(canonical, tokens)
 
 def _split_vcal(ical):
     """
@@ -629,10 +630,22 @@ def _relationship_text(obj, reltype_wanted=None):
         ret.append(reltype + "\n" + "\n".join(objs) + "\n")
     return "\n".join(ret)
 
+def _is_empty_value(value):
+    """True for an empty --set-<attr> value: "", or a tuple/list (a repeatable
+    option) holding nothing but empty strings.  Setting one clears the
+    property."""
+    if isinstance(value, str):
+        return value == ''
+    if isinstance(value, (tuple, list)):
+        return all(x == '' for x in value)
+    return False
+
 ## TODO - this needs to be better documented.  What's the difference between _process_set_arg and _set_something?  Do they overlap?  Are they intended to be used together?
 def _process_set_arg(arg, value, keep_category=False):
     ret = {}
-    if arg in attr_time and arg != 'duration':
+    if _is_empty_value(value):
+        ret[arg] = ''
+    elif arg in attr_time and arg != 'duration':
         ret[arg] = parse_dt(value, for_storage=True)
     elif arg == 'duration':
         ret[arg] = parse_add_dur(dt=None, dur=value)
@@ -649,10 +662,42 @@ def _process_set_arg(arg, value, keep_category=False):
         ## set_args straight to caldav's save_todo(categories=...) etc.
         if not keep_category and not _comma_list_is_plural(arg):
             arg = _comma_list_canonical(arg)
-        ret[arg] = value
+        ret[arg] = [x for x in value if x != '']
+    elif arg in ('child', 'parent'):
+        ## always a list of UIDs (a bare string from the interactive editor)
+        if isinstance(value, str):
+            value = [value]
+        ret[arg] = [x for x in value if x != '']
+    elif isinstance(value, (tuple, list)):
+        ## a repeatable option (--set-comment, --set-contact): one property per
+        ## value - a tuple would be stored as its repr.  A single value is
+        ## passed bare, as icalendar would store a one-element list as a list
+        values = [x for x in value if x != '']
+        ret[arg] = values[0] if len(values) == 1 else values
     else:
         ret[arg] = value
     return ret
+
+def _check_end_attr(comp, arg):
+    """Raise a UsageError unless ``arg`` (due or dtend) is how ``comp`` ends"""
+    right = {'VTODO': 'due', 'VEVENT': 'dtend'}.get(comp.name)
+    if arg != right:
+        hint = f", it ends with {right.upper()}" if right else ""
+        raise click.UsageError(f"a {comp.name} has no {arg.upper()}{hint}")
+
+def _clear_something(obj, arg):
+    """An empty --set-<attr> value: remove the property.  The singular
+    comma-list forms and the relations append, so there is nothing to do;
+    a property the item cannot be without is an error."""
+    comp = obj.icalendar_component
+    if arg in ('child', 'parent') or (
+            _is_comma_list_attr(arg) and not _comma_list_is_plural(arg)):
+        return
+    if arg in ('due', 'dtend'):
+        _check_end_attr(comp, arg)
+    if arg == 'dtstamp' or (arg == 'dtstart' and (comp.name == 'VEVENT' or 'DURATION' in comp)):
+        raise click.UsageError(f"cannot remove {arg.upper()} from this {comp.name}")
+    comp.pop(_comma_list_canonical(arg) if _is_comma_list_attr(arg) else arg, None)
 
 def _set_something(obj, arg, value):
     """
@@ -661,24 +706,23 @@ def _set_something(obj, arg, value):
     """
     arg = arg.lower()
     comp = obj.icalendar_component
-    if arg in ('child', 'parent'):
+    if _is_empty_value(value):
+        _clear_something(obj, arg)
+    elif arg in ('child', 'parent'):
         for val in value:
             obj.set_relation(reltype=arg, other=val)
     elif arg == 'duration':
         obj.set_duration(value)
     elif arg in ('due', 'dtend'):
         ## moves DTSTART too - _edit sets DTSTART after this
-        right = {'VTODO': 'due', 'VEVENT': 'dtend'}.get(comp.name)
-        if arg != right:
-            hint = f", it ends with {right.upper()}" if right else ""
-            raise click.UsageError(f"a {comp.name} has no {arg.upper()}{hint}")
+        _check_end_attr(comp, arg)
         if arg == 'due':
             obj.set_due(value, move_dtstart=True, check_dependent=True)
         else: ## parent/child due checks are VTODO-only
             obj.set_dtend(value, move_dtstart=True)
     elif _is_comma_list_attr(arg):
         ## a list (already processed by _process_set_arg) or a raw comma string
-        tokens = _comma_list_tokens(arg, value)
+        tokens = [x for x in _comma_list_tokens(arg, value) if x != '']
         canonical = _comma_list_canonical(arg)
         if _comma_list_is_plural(arg):
             _set_comma_list(obj, canonical, tokens)   ## plural -> replace

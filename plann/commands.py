@@ -526,6 +526,9 @@ def _process_set_args(ctx, kwargs, keep_category=False):
             continue
         _warn_comma_literal('set', x[4:], kwargs[x])
         ctx.obj['set_args'].update(_process_set_arg(x[4:], kwargs[x], keep_category=keep_category))
+    if not keep_category:
+        ## creating: an empty --set-<attr> (which clears it on edit) adds nothing
+        ctx.obj['set_args'] = {k: v for k, v in ctx.obj['set_args'].items() if v not in ('', [])}
     if 'summary' in kwargs:
         ctx.obj['set_args']['summary'] = ctx.obj['set_args'].get('summary', '') + kwargs['summary']
     if 'ical_fragment' in kwargs:

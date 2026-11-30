@@ -988,3 +988,113 @@ def test_list_json_one_vtimezone_per_tzid():
         _list([_event_in_oslo('a'), _event_in_oslo('b')], as_json=True)
     names = [comp[0] for comp in json.loads(echo.call_args.args[0])[2]]
     assert names == ['vtimezone', 'vevent', 'vevent']
+
+
+def _edit_set(obj, arg, value):
+    """--set-<arg>, the way the edit command applies it"""
+    for k, v in _process_set_arg(arg, value, keep_category=True).items():
+        _set_something(obj, k, v)
+
+
+@pytest.mark.parametrize("arg", ['comment', 'contact'])
+def test_set_repeatable_text_property(arg):
+    """--set-comment and --set-contact are repeatable (click hands over a
+    tuple); the tuple was stored as its repr, COMMENT:('hello'\\,).
+    https://github.com/pycalendar/plann/issues/66"""
+    t = Todo()
+    t.data = todo.replace('END:VTODO', f'{arg.upper()}:old\nEND:VTODO')
+    _edit_set(t, arg, ('hello',))
+    assert str(t.icalendar_component[arg]) == 'hello'
+    _edit_set(t, arg, ('one', 'two, with a comma'))
+    assert [str(x) for x in t.icalendar_component[arg]] == ['one', 'two, with a comma']
+    assert "('" not in t.data
+
+
+@pytest.mark.parametrize("arg, value", [
+    ('comment', ('',)),
+    ('contact', ('',)),
+    ('location', ''),
+    ('description', ''),
+    ('priority', ''),
+    ('rrule', ''),
+    ('categories', ('',)),
+    ('resources', ('',)),
+    ('due', ''),
+    ('dtstart', ''),
+    ('duration', ''),
+])
+def test_set_empty_clears_property(arg, value):
+    """--set-<attr>="" removes the property instead of storing an empty
+    value (or the repr of a tuple holding one).
+    https://github.com/pycalendar/plann/issues/66"""
+    t = Todo()
+    t.data = todo.replace('END:VTODO', 'COMMENT:a\nCOMMENT:b\nCONTACT:c\nLOCATION:d\n'
+                          'RRULE:FREQ=WEEKLY\nCATEGORIES:e,f\nRESOURCES:g\nEND:VTODO')
+    if arg == 'duration':
+        t.data = t.data.replace('DUE:19970416T045959Z', 'DURATION:PT1H')
+    assert arg in t.icalendar_component
+    _edit_set(t, arg, value)
+    assert arg not in t.icalendar_component
+    assert 'SUMMARY:Fix a party' in t.data
+
+
+def test_set_category_empty_appends_nothing():
+    """The singular (appending) --set-category="" leaves CATEGORIES as it is"""
+    t = Todo()
+    t.data = todo.replace('END:VTODO', 'CATEGORIES:e,f\nEND:VTODO')
+    _edit_set(t, 'category', ('',))
+    assert _comma_list_set(t, 'CATEGORIES') == {'e', 'f'}
+
+
+@pytest.mark.parametrize("comp_name, extra, arg", [
+    ('VTODO', '', 'dtstamp'),
+    ('VEVENT', '', 'dtstart'),
+    ('VTODO', 'DURATION:PT1H\n', 'dtstart'),
+])
+def test_set_empty_refused_where_required(comp_name, extra, arg):
+    """Clearing a property the item cannot be without is an error: DTSTAMP
+    always, DTSTART on an event or on an item with a DURATION"""
+    obj = (Event if comp_name == 'VEVENT' else Todo)()
+    data = todo.replace('VTODO', comp_name)
+    data = data.replace('DUE:19970416T045959Z\n', extra or ('DTEND:19970416T045959Z\n' if comp_name == 'VEVENT' else 'DUE:19970416T045959Z\n'))
+    obj.data = data
+    with pytest.raises(click.UsageError, match=arg.upper()):
+        _edit_set(obj, arg, '')
+    assert arg in obj.icalendar_component
+
+
+@pytest.mark.parametrize("objclass, comp_name, arg", [
+    (Event, 'VEVENT', 'due'),
+    (Todo, 'VTODO', 'dtend'),
+])
+def test_set_empty_wrong_end(objclass, comp_name, arg):
+    """--set-due= on an event is the same error as --set-due=<time>"""
+    obj = objclass()
+    obj.data = todo.replace('VTODO', comp_name).replace('DUE:', 'DTEND:' if comp_name == 'VEVENT' else 'DUE:')
+    with pytest.raises(click.UsageError, match=comp_name):
+        _edit_set(obj, arg, '')
+
+
+def test_set_mixed_empty_and_value():
+    t = Todo()
+    t.data = todo
+    _edit_set(t, 'comment', ('a', ''))
+    assert str(t.icalendar_component['comment']) == 'a'
+
+
+@pytest.mark.parametrize("value, expected", [
+    (('uid-1',), ['uid-1']),
+    (('uid-1', ''), ['uid-1']),
+    ('uid-1', ['uid-1']),   ## interactive "set parent=uid-1"
+])
+def test_process_set_relation(value, expected):
+    assert _process_set_arg('parent', value, keep_category=True) == {'parent': expected}
+
+
+def test_set_empty_relation_is_noop():
+    t = Todo()
+    t.data = todo
+    with patch.object(Todo, 'set_relation') as set_relation:
+        _edit_set(t, 'parent', ('',))
+        _edit_set(t, 'child', '')
+    set_relation.assert_not_called()

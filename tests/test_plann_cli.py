@@ -906,3 +906,27 @@ def test_list_json():
     res = CliRunner().invoke(cli_mod.list, ['--json'], obj={'objs': [_make_todo('a')]})
     assert res.exit_code == 0, res.output
     assert json.loads(res.output)[0] == 'vcalendar'
+
+
+def test_add_set_repeatable_and_empty():
+    """On add, --set-comment gives one COMMENT per value rather than a tuple
+    repr, and an empty --set-<attr> adds nothing.
+    https://github.com/pycalendar/plann/issues/66"""
+    from caldav.lib.vcal import create_ical
+    ctx = type('Ctx', (), {'obj': {}})()
+    _process_set_args(ctx, {'set_comment': ('a', 'b'), 'set_contact': ('',),
+                            'set_location': '', 'set_priority': '',
+                            'set_categories': ('',), 'summary': 'x'})
+    ical = create_ical(objtype='VTODO', **ctx.obj['set_args'])
+    assert 'COMMENT:a\nCOMMENT:b\n' in ical
+    for prop in ('CONTACT', 'LOCATION', 'PRIORITY', 'CATEGORIES'):
+        assert f'\n{prop}' not in ical
+    assert "('" not in ical
+
+
+def test_add_set_empty_relation():
+    """An empty --set-parent adds no relation on add"""
+    ctx = type('Ctx', (), {'obj': {}})()
+    _process_set_args(ctx, {'set_parent': ('',), 'set_child': ('c1',), 'summary': 'x'})
+    assert 'parent' not in ctx.obj['set_args']
+    assert ctx.obj['set_args']['child'] == ['c1']

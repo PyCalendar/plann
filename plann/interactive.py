@@ -83,7 +83,8 @@ def command_edit(obj, command, interactive=True, complete_cache=None, completed=
         obj.icalendar_component['STATUS'] = 'CANCELLED'
     elif command.lower().startswith('set rrule='):
         ## TODO: does this work from the cli?  (...) edit --set-rrule=FREQ=YEARLY as well as add (...) --set-rrule=FREQ=YEARLY ?  Write test code and check!
-        rrule = vRecur.from_ical(command[10:])
+        ## an empty value clears it
+        rrule = vRecur.from_ical(command[10:]) if command[10:] else ''
         _set_something(obj, 'RRULE', rrule)
     elif command.startswith('set '):
         command = command[4:].split('=')
