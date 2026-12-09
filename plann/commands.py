@@ -621,8 +621,30 @@ def _add_journal(ctx, **kwargs):
 def _add_event(ctx, timespec, **kwargs):
     _process_set_args(ctx, kwargs)
     alarm = _alarm_args(ctx.obj['set_args'], ctx.obj['set_args'].get('summary', kwargs.get('summary')), anchored=True)
+    set_args = ctx.obj['set_args']
+    if 'dtstart' in set_args:
+        _abort("add event: the timespec gives the start, --set-dtstart is not allowed")
+    (dtstart, dtend) = parse_timespec(timespec, for_storage=True)
+    ## the end comes from the timespec interval, --set-dtend or --set-duration
+    end_given = ['the timespec interval'] * (dtend is not None) + [
+        f"--set-{x}" for x in ('dtend', 'duration') if x in set_args]
+    if len(end_given) > 1:
+        _abort(f"add event: the end is given twice ({' and '.join(end_given)})")
+    if 'dtend' in set_args:
+        dtend = set_args.pop('dtend')
+    all_day = not isinstance(dtstart, datetime.datetime)
+    if dtend is not None:
+        if all_day == isinstance(dtend, datetime.datetime):
+            _abort("add event: the start and the end must both be dates or both timestamps")
+        if dtend < dtstart:
+            _abort(f"add event: the event ends before it starts ({dtend} < {dtstart})")
+    duration = set_args.get('duration')
+    if duration is not None:
+        if duration < datetime.timedelta(0):
+            _abort(f"add event: negative --set-duration ({duration})")
+        if all_day and duration % datetime.timedelta(days=1):
+            _abort(f"add event: an all-day event lasts whole days, not --set-duration={duration}")
     for cal in ctx.obj['calendars']:
-        (dtstart, dtend) = parse_timespec(timespec, for_storage=True)
         event = cal.save_event(ical=ctx.obj.get('ical_fragment', ""), dtstart=dtstart, dtend=dtend, **ctx.obj['set_args'], **alarm, no_overwrite=True)
         click.echo(f"uid={event.id}")
     return event

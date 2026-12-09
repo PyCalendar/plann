@@ -97,6 +97,8 @@ On the command line, categories come in a singular and a plural form, and the di
 
 `--set-comment` and `--set-contact` can be repeated to give several COMMENT or CONTACT lines.  When editing, a `--set-` option given an empty value, like `--set-comment=` or `--set-due=`, removes that property.  The exceptions are the options that append, `--set-category`, `--set-parent` and `--set-child`, where an empty value does nothing, and the properties an item cannot be without: `--set-dtstamp=`, and `--set-dtstart=` on an event or on an item with a DURATION, give an error.
 
+The timespec of `add event` is its start, so `--set-dtstart` is not allowed there.  The end is given by an interval in the timespec (`2022-12-31T17:00+8h`), by `--set-dtend` or by `--set-duration`, only one of them.  The start and the end must both be dates (an all-day event) or both timestamps, and an all-day event lasts whole days.  As in iCalendar, the end of an all-day event is the first day after it: `plann add event 'Christmas' 2022-12-24 --set-dtend=2022-12-27` lasts three days, as does `2022-12-24+3d`.
+
 `--set-alarm` adds a reminder to a task or an event: a duration like `10m` or `1h` (a number without a unit, like `15`, is minutes, as in most calendar software) puts it that long before the DUE of a task (or its DTSTART, if it has no DUE) or before the start of an event (`+10m` is that long after, as in iCalendar), a timestamp puts it at that time:
 
 ```

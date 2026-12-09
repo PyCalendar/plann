@@ -1,5 +1,8 @@
+import datetime
 from unittest.mock import MagicMock, patch  # noqa: F401
 
+import click
+import pytest
 from caldav import Todo
 
 
@@ -296,3 +299,56 @@ def test_mismatched_date_types_still_checks_the_order(caplog):
     comp = _vtodo('late', "DTSTART;VALUE=DATE:20261201\nDUE;TZID=Europe/Oslo:20261110T120000\n").icalendar_component
     _fix_mismatched_date_types(comp)
     assert any('has dtstart after dtend/due' in r.getMessage() for r in caplog.records)
+
+
+
+def _event_times(**kwargs):
+    cal = _saved_ical('save_event', 'VEVENT', summary='x', **kwargs)
+    [comp] = [x for x in cal.subcomponents if x.name != 'VTIMEZONE']
+    start = comp.decoded('DTSTART')
+    end = comp.decoded('DTEND') if 'DTEND' in comp else None
+    assert 'DURATION' not in comp or end is None
+    if end is None and 'DURATION' in comp:
+        end = start + comp.decoded('DURATION')
+    return start, end
+
+
+def test_add_event_set_dtend():
+    """--set-dtend gives the end of an event whose timespec has none; it
+    used to crash with "got multiple values for keyword argument 'dtend'" """
+    start, end = _event_times(timespec='2032-12-13T16:30', set_dtend='2032-12-14T10:00')
+    assert end - start == datetime.timedelta(hours=17, minutes=30)
+
+
+def test_add_event_set_dtend_all_day():
+    start, end = _event_times(timespec='2032-12-13', set_dtend='2032-12-15')
+    assert (start, end) == (datetime.date(2032, 12, 13), datetime.date(2032, 12, 15))
+
+
+@pytest.mark.parametrize('timespec, duration, hours', [
+    ('2032-12-13T16:30', '2h', 2), ('2032-12-13', '2d', 48)])
+def test_add_event_set_duration(timespec, duration, hours):
+    start, end = _event_times(timespec=timespec, set_duration=duration)
+    assert end - start == datetime.timedelta(hours=hours)
+
+
+@pytest.mark.parametrize('timespec, extra, message', [
+    ## the end given twice
+    ('2032-12-13T16:30+1h', {'set_dtend': '2032-12-14T10:00'}, 'the end is given twice'),
+    ('2032-12-13T16:30+1h', {'set_duration': '2h'}, 'the end is given twice'),
+    ('2032-12-13T16:30', {'set_dtend': '2032-12-14T10:00', 'set_duration': '2h'}, 'the end is given twice'),
+    ## the timespec is the start; --set-dtstart used to crash with a TypeError
+    ('2032-12-13T16:30', {'set_dtstart': '2032-12-13T17:00'}, '--set-dtstart is not allowed'),
+    ## a date and a timestamp in one event is not valid iCalendar
+    ('2032-12-13', {'set_dtend': '2032-12-14T10:00'}, 'both be dates or both timestamps'),
+    ('2032-12-13T16:30', {'set_dtend': '2032-12-14'}, 'both be dates or both timestamps'),
+    ## the end before the start
+    ('2032-12-13T16:30', {'set_dtend': '2032-12-12T10:00'}, 'ends before it starts'),
+    ('2032-12-13', {'set_dtend': '2032-12-12'}, 'ends before it starts'),
+    ('2032-12-13T16:30', {'set_duration': '-2h'}, 'negative --set-duration'),
+    ## an all-day event lasts whole days
+    ('2032-12-13', {'set_duration': '2h'}, 'whole days'),
+])
+def test_add_event_bad_times_abort(timespec, extra, message):
+    with pytest.raises(click.Abort, match=message):
+        _event_times(timespec=timespec, **extra)
