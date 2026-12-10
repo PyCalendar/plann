@@ -85,8 +85,8 @@ Generally it should be done like this:
 ```
 plann add ical --ical-file=some_calendar_data.ics
 plann add event --event-options 'New years party' '2022-12-31T17:00+8h'
-plan add todo --todo-options 'Prepare for the new years party'
-plann add journal --journal-options "Resume from the new years party" 2022-12-31 "It was awesome.  Lots of delicous food and drinks.  Lots of firework."
+plann add todo --todo-options 'Prepare for the new years party'
+plann add journal --journal-options "Resume from the new years party" 2022-12-31 "It was awesome.  Lots of delicious food and drinks.  Lots of fireworks."
 ```
 
 Most often, no options should be given to the command `add` - with the exception if one wants to add things to multiple calendars in one command.
