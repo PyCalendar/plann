@@ -686,6 +686,16 @@ def _is_empty_value(value):
         return all(x == '' for x in value)
     return False
 
+def _parse_geo(value):
+    """'lat;lon' (as in RFC 5545) or 'lat,lon' to the tuple of floats icalendar wants"""
+    try:
+        lat, lon = (float(x) for x in value.replace(',', ';').split(';'))
+        if abs(lat) <= 90 and abs(lon) <= 180:
+            return (lat, lon)
+    except ValueError:
+        pass
+    raise click.BadParameter(f"expected latitude;longitude in degrees, like '59.91;10.75', got {value!r}", param_hint='--set-geo')
+
 ## TODO - this needs to be better documented.  What's the difference between _process_set_arg and _set_something?  Do they overlap?  Are they intended to be used together?
 def _process_set_arg(arg, value, keep_category=False):
     ret = {}
@@ -695,6 +705,8 @@ def _process_set_arg(arg, value, keep_category=False):
         ret[arg] = parse_dt(value, for_storage=True)
     elif arg == 'duration':
         ret[arg] = parse_add_dur(dt=None, dur=value)
+    elif arg == 'geo':
+        ret[arg] = _parse_geo(value)
     elif arg == 'rrule':
         rrule = {}
         for split1 in value.split(';'):
