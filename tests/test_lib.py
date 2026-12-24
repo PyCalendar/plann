@@ -1011,10 +1011,27 @@ def test_set_repeatable_text_property(arg):
     assert "('" not in t.data
 
 
+@pytest.mark.parametrize("value", ['44.433319;-25.9955184', '44.433319,-25.9955184', '44.433319; -25.9955184'])
+def test_set_geo(value):
+    """The first two characters were stored as the coordinates.
+    https://github.com/pycalendar/plann/issues/103"""
+    t = Todo()
+    t.data = todo
+    _edit_set(t, 'geo', value)
+    assert 'GEO:44.433319;-25.9955184' in t.data
+
+
+@pytest.mark.parametrize("value", ['44.4', '44,4;25,9', 'here;there', '(44.4, 25.9)', '91;0', '0;181', 'nan;0'])
+def test_set_geo_invalid(value):
+    with pytest.raises(click.BadParameter, match='latitude;longitude'):
+        _process_set_arg('geo', value)
+
+
 @pytest.mark.parametrize("arg, value", [
     ('comment', ('',)),
     ('contact', ('',)),
     ('location', ''),
+    ('geo', ''),
     ('description', ''),
     ('priority', ''),
     ('rrule', ''),
@@ -1029,7 +1046,7 @@ def test_set_empty_clears_property(arg, value):
     value (or the repr of a tuple holding one).
     https://github.com/pycalendar/plann/issues/66"""
     t = Todo()
-    t.data = todo.replace('END:VTODO', 'COMMENT:a\nCOMMENT:b\nCONTACT:c\nLOCATION:d\n'
+    t.data = todo.replace('END:VTODO', 'COMMENT:a\nCOMMENT:b\nCONTACT:c\nLOCATION:d\nGEO:1;2\n'
                           'RRULE:FREQ=WEEKLY\nCATEGORIES:e,f\nRESOURCES:g\nEND:VTODO')
     if arg == 'duration':
         t.data = t.data.replace('DUE:19970416T045959Z', 'DURATION:PT1H')
