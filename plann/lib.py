@@ -137,8 +137,8 @@ def _split_vcal(ical):
             if uid not in split_by_uid:
                 split_by_uid[uid] = ical_cal_stripped.copy()
                 ## TODO: depends on the copy issue mentioned above
-                for tz in ical_cal_stripped.subcomponents:
-                    split_by_uid[uid].add_component(tz)
+                for tz_comp in ical_cal_stripped.subcomponents:
+                    split_by_uid[uid].add_component(tz_comp)
             split_by_uid[uid].add_component(subcomponent)
 
     ## Return ical strings, like _split_vcals does - the callers hand the
