@@ -286,6 +286,22 @@ def test_sort_key_function_missing_property():
     assert [str(o.icalendar_component['UID']) for o in objs] == ['b', 'a', 'none']
 
 
+@pytest.mark.parametrize("prop, earlier, later", [
+    ('CATEGORIES', 'CATEGORIES:A\nCATEGORIES:B', 'CATEGORIES:A,Z'),
+    ('COMMENT', 'COMMENT:alpha\nCOMMENT:beta', 'COMMENT:delta'),
+    ('RRULE', 'RRULE:FREQ=DAILY', 'RRULE:FREQ=WEEKLY'),
+    ('EXDATE', 'EXDATE:20270201T120000Z\nEXDATE;VALUE=DATE:20250101', 'EXDATE:20260101T120000Z'),
+    ('RDATE', 'RDATE:20270201T120000Z,20250101T120000Z', 'RDATE:20260101T120000Z'),
+    ('RDATE', 'RDATE;VALUE=PERIOD:20250101T120000Z/PT1H', 'RDATE:20260101T120000Z'),
+])
+def test_sort_key_function_multiple_values(prop, earlier, later):
+    objs = [_todo_due('missing', None), _todo_due('b', later), _todo_due('a', earlier)]
+    for key, expected in [(prop, ['a', 'b', 'missing']), ('-' + prop, ['b', 'a', 'missing'])]:
+        reverse, fkey = _sort_key_function(key)
+        ordered = sorted(objs, key=fkey, reverse=reverse)
+        assert [str(o.icalendar_component['UID']) for o in ordered] == expected
+
+
 def test_sort_key_function_due_from_duration():
     """A task with DTSTART and DURATION but no DUE line is due at
     DTSTART + DURATION (RFC 5545), and sorts there with `--sort-key DUE`."""

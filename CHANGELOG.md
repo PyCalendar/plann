@@ -21,6 +21,8 @@ and I do try to adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Fixed
 
+* Sorting by a repeated or multi-valued property no longer raises a TypeError. Categories and repeated fields sort in their listed order, recurrence rules by their iCalendar representation, and EXDATE and RDATE by the earliest date or period start. (#100)
+
 * A timestamp with an explicit UTC offset, like `plann select --event --start 2026-11-21T05:00+01:00`, crashed when expanding recurring events with `AttributeError: 'StaticTzInfo' object has no attribute 'normalize'`.  https://github.com/niccokunzmann/python-recurring-ical-events/issues/311
 * A line that could not be parsed in the plan of `check-for-panic --interactive-fix-timeline` (and `interactive manage-tasks`) crashed with an `AssertionError` and discarded the whole edit.  The editor is now reopened with the error at the top.
 * `plann select --sort-key DUE` (or any other date property, like `DTSTART`) crashed with `TypeError: '<' not supported between instances of 'vDDDTypes' and 'vDDDTypes'`, and a plain sort key missing on some of the items crashed too.  Dates and timestamps now sort together (a date as midnight, a floating time in the implicit timezone), and items without the property come last, also with a reversed `-` sort key.  A task with DTSTART and DURATION but no DUE now sorts on the DUE they give.  https://github.com/pycalendar/plann/issues/65

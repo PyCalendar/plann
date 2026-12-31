@@ -105,8 +105,6 @@ def _sort_key_function(skey):
             if value is None:
                 ## sorts after every present value, whichever the direction
                 return (not reverse, 0)
-            if isinstance(value, datetime.date):
-                value = _ensure_ts(value)
             return (reverse, value)
     return reverse, fkey
 
@@ -125,13 +123,33 @@ def _sort_value(comp, skey):
     """The decoded value of property ``skey`` of ``comp`` to sort on, or
     None if it has none."""
     helper = _SORT_HELPERS.get((comp.name, skey.upper()))
+    value = comp.get(skey)
     if helper:
         try:
-            return getattr(comp, helper)
+            value = getattr(comp, helper)
         except (icalendar.IncompleteComponent, icalendar.InvalidCalendar):
             pass
-    value = comp.get(skey)
-    return getattr(value, 'dt', value)
+    if value is None:
+        return None
+    # A property appearing once is a single value, while repeated lines
+    # are a list. Give both forms the same comparison key.
+    values = value if isinstance(value, list) else [value]
+    if skey.upper() in ('EXDATE', 'RDATE'):
+        # A period in an RDATE contributes its start, not its duration.
+        dates = (item.dt for group in values for item in group.dts)
+        return min((_ensure_ts(dt[0] if isinstance(dt, tuple) else dt)
+                    for dt in dates), default=None)
+    return tuple(_sort_part(item) for group in values
+                 for item in getattr(group, 'cats', [group])) or None
+
+def _sort_part(value):
+    value = getattr(value, 'dt', value)
+    if isinstance(value, datetime.date):
+        return _ensure_ts(value)
+    if isinstance(value, (str, int, float, datetime.timedelta)):
+        return value
+    # Structured properties such as RRULE have no ordering of their own.
+    return value.to_ical() if hasattr(value, 'to_ical') else str(value)
 
 def _parse_priority(spec):
     """The priorities in ``spec``: a comma-separated list of numbers or
