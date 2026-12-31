@@ -924,6 +924,14 @@ def test_add_set_repeatable_and_empty():
     assert "('" not in ical
 
 
+def test_add_set_geo():
+    """https://github.com/pycalendar/plann/issues/103"""
+    from caldav.lib.vcal import create_ical
+    ctx = type('Ctx', (), {'obj': {}})()
+    _process_set_args(ctx, {'set_geo': '44.433319;25.9955184', 'summary': 'x'})
+    assert 'GEO:44.433319;25.9955184' in create_ical(objtype='VEVENT', **ctx.obj['set_args'])
+
+
 def test_add_set_empty_relation():
     """An empty --set-parent adds no relation on add"""
     ctx = type('Ctx', (), {'obj': {}})()
